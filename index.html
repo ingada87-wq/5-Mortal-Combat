@@ -542,7 +542,6 @@ function drawFighterHead(ctx, f, cx, cy, radius = 26, facing = 1, isCard = false
   ctx.translate(cx, cy);
 
   if (f.img && f.img.complete && f.img.naturalWidth > 0) {
-    // Draw real digitized photo cropped cleanly into an oval/card
     if (isCard) {
       ctx.beginPath();
       ctx.roundRect(-radius, -radius * 1.15, radius * 2, radius * 2.2, 8);
@@ -560,7 +559,6 @@ function drawFighterHead(ctx, f, cx, cy, radius = 26, facing = 1, isCard = false
         iw * f.crop.sx, ih * f.crop.sy, iw * f.crop.sw, ih * f.crop.sh,
         -radius * 0.95, -radius * 1.15, radius * 1.9, radius * 2.3
       );
-      // Subtle rim light to blend photo into arena lighting
       ctx.strokeStyle = 'rgba(255, 200, 150, 0.35)';
       ctx.lineWidth = 3;
       ctx.stroke();
@@ -572,7 +570,6 @@ function drawFighterHead(ctx, f, cx, cy, radius = 26, facing = 1, isCard = false
   // Modern Smooth Shaded Portrait (if photos not loaded yet)
   ctx.scale(facing * (radius / 26), radius / 26);
 
-  // Head contour with gradient shading
   const skinGrad = ctx.createLinearGradient(-18, -25, 18, 25);
   skinGrad.addColorStop(0, f.skinDark);
   skinGrad.addColorStop(0.5, f.skin);
@@ -623,7 +620,7 @@ function drawFighterHead(ctx, f, cx, cy, radius = 26, facing = 1, isCard = false
     ctx.fill();
   }
 
-  // Realistic Eyes & Brows
+  // Eyes & Brows
   ctx.strokeStyle = '#2a1d17';
   ctx.lineWidth = 2.2;
   ctx.beginPath();
@@ -661,7 +658,7 @@ function drawFighterHead(ctx, f, cx, cy, radius = 26, facing = 1, isCard = false
   ctx.moveTo(2, -5); ctx.lineTo(4, 3); ctx.lineTo(1, 4);
   ctx.stroke();
 
-  // Beard with soft shading
+  // Beard
   if (f.beard === 'full_ginger' || f.beard === 'full_salt') {
     ctx.fillStyle = f.beardColor;
     ctx.beginPath();
@@ -722,7 +719,6 @@ function drawFighter(ctx, fighter) {
   const crouchOffset = (fighter.state === 'CROUCH' || fighter.state === 'BLOCK') ? 26 : 0;
   const walkSwing = fighter.state === 'WALK' ? Math.sin(fighter.animFrame * 0.24) * 16 : 0;
 
-  // Helper for shaded limb capsule
   function drawLimb(lx, ly, angle, len, thick, color1, color2) {
     ctx.save();
     ctx.translate(lx, ly);
@@ -741,25 +737,21 @@ function drawFighter(ctx, fighter) {
   // --- LEGS ---
   if (fighter.state === 'KICK') {
     drawLimb(-8, -78 + crouchOffset, 0.05, 76 - crouchOffset, 20, f.pantsColor, '#2e3545');
-    // High Kicking Leg
     ctx.save();
     ctx.translate(8, -72);
     ctx.rotate(-1.85);
     drawLimb(0, 0, 0, 82, 20, '#363f52', f.pantsColor);
-    // Boot
     ctx.fillStyle = '#111';
     ctx.beginPath();
     ctx.roundRect(-10, 74, 24, 14, 5);
     ctx.fill();
     ctx.restore();
   } else {
-    // Back leg
     drawLimb(-10, -78 + crouchOffset, (-walkSwing) * Math.PI / 180, 76 - crouchOffset, 20, '#12141a', f.pantsColor);
-    // Front leg
     drawLimb(10, -78 + crouchOffset, (walkSwing) * Math.PI / 180, 76 - crouchOffset, 21, '#2c3342', f.pantsColor);
   }
 
-  // --- TORSO (Athletic & Shaded) ---
+  // --- TORSO ---
   const torsoY = -146 + crouchOffset + bob;
   const torsoGrad = ctx.createLinearGradient(-26, torsoY, 26, torsoY + 72);
 
@@ -779,7 +771,6 @@ function drawFighter(ctx, fighter) {
   ctx.fill();
 
   if (f.outfit === 'suit') {
-    // White shirt V-neck for Джей
     ctx.fillStyle = '#f5f5f5';
     ctx.beginPath();
     ctx.moveTo(-6, torsoY);
@@ -788,20 +779,18 @@ function drawFighter(ctx, fighter) {
     ctx.closePath();
     ctx.fill();
   } else if (f.outfit === 'hoodie') {
-    // Hood collar for Шон
     ctx.fillStyle = '#23232b';
     ctx.beginPath();
     ctx.ellipse(-4, torsoY + 2, 22, 9, -0.1, 0, Math.PI * 2);
     ctx.fill();
   } else if (f.outfit === 'tshirt_white') {
-    // Neck tattoo for Эбз
     ctx.fillStyle = f.skin;
     ctx.fillRect(-9, torsoY - 8, 18, 14);
     ctx.fillStyle = '#263238';
     ctx.fillRect(-7, torsoY - 3, 14, 7);
   }
 
-  // --- HEAD (Real Photo or HD Portrait) ---
+  // --- HEAD ---
   drawFighterHead(ctx, f, 4, torsoY - 26, 26, 1, false);
 
   // --- ARMS ---
@@ -815,7 +804,6 @@ function drawFighter(ctx, fighter) {
       ctx.fillStyle = 'rgba(38, 50, 56, 0.75)';
       ctx.fillRect(32, shoulderY - 6, 34, 12);
     }
-    // Fist
     ctx.fillStyle = f.skin;
     ctx.beginPath();
     ctx.arc(80, shoulderY, 10, 0, Math.PI * 2);
@@ -846,7 +834,6 @@ function drawFighter(ctx, fighter) {
     ctx.fill();
   }
 
-  // Impact Flash
   if (fighter.state === 'HURT') {
     ctx.fillStyle = 'rgba(255, 30, 50, 0.35)';
     ctx.beginPath();
@@ -1107,7 +1094,6 @@ function update(now) {
   for (let k in justPressed) justPressed[k] = false;
 }
 
-// Modern High-Detail Arena
 function drawArena() {
   const sky = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
   sky.addColorStop(0, '#0b0510');
@@ -1116,7 +1102,6 @@ function drawArena() {
   ctx.fillStyle = sky;
   ctx.fillRect(0, 0, canvas.width, GROUND_Y);
 
-  // Glowing Moon with Halo
   const moonGlow = ctx.createRadialGradient(450, 125, 15, 450, 125, 130);
   moonGlow.addColorStop(0, '#ffcc80');
   moonGlow.addColorStop(0.35, 'rgba(255, 87, 34, 0.5)');
@@ -1126,7 +1111,6 @@ function drawArena() {
   ctx.arc(450, 125, 130, 0, Math.PI * 2);
   ctx.fill();
 
-  // Temple Architecture
   ctx.fillStyle = '#160910';
   ctx.fillRect(0, 185, canvas.width, 250);
 
@@ -1138,7 +1122,6 @@ function drawArena() {
     ctx.fillStyle = colGrad;
     ctx.fillRect(px, 130, 44, 305);
 
-    // Dynamic Torch Glow
     const flicker = Math.sin(performance.now() * 0.025 + px) * 4;
     const tGlow = ctx.createRadialGradient(px + 22, 210, 2, px + 22, 210, 36 + flicker);
     tGlow.addColorStop(0, '#fff59d');
@@ -1150,7 +1133,6 @@ function drawArena() {
     ctx.fill();
   }
 
-  // Stone Floor with Depth
   const floorGrad = ctx.createLinearGradient(0, GROUND_Y, 0, canvas.height);
   floorGrad.addColorStop(0, '#36242c');
   floorGrad.addColorStop(1, '#120b0e');
@@ -1161,7 +1143,6 @@ function drawArena() {
   ctx.fillRect(0, GROUND_Y, canvas.width, 4);
 }
 
-// Modern Character Select Screen
 function drawSelectScreen() {
   const bg = ctx.createRadialGradient(450, 250, 50, 450, 250, 550);
   bg.addColorStop(0, '#240d18');
@@ -1196,16 +1177,13 @@ function drawSelectScreen() {
   FIGHTERS.forEach((f, i) => {
     const cx = startX + i * (cardW + gap);
 
-    // Card frame
     ctx.fillStyle = '#1f0f17';
     ctx.beginPath();
     ctx.roundRect(cx, cardY, cardW, cardH, 10);
     ctx.fill();
 
-    // Photo / HD Portrait inside card
     drawFighterHead(ctx, f, cx + cardW / 2, cardY + 68, 46, 1, true);
 
-    // Name & Special
     ctx.fillStyle = '#fff';
     ctx.font = 'bold 17px Segoe UI, sans-serif';
     ctx.fillText(f.name, cx + cardW / 2, cardY + 148);
@@ -1214,7 +1192,6 @@ function drawSelectScreen() {
     ctx.font = '600 11px Segoe UI, sans-serif';
     ctx.fillText(f.specialName, cx + cardW / 2, cardY + 168);
 
-    // P1 / CPU Badges & Glow Borders
     if (gameState === 'SELECT_P2' && i === p1Index) {
       ctx.strokeStyle = '#00e676';
       ctx.lineWidth = 4;
@@ -1262,7 +1239,6 @@ function drawSelectScreen() {
   ctx.fillText('УПРАВЛЕНИЕ: A / D — Ходьба  |  W — Прыжок  |  Shift — Блок  |  J — Рука  |  K — Нога  |  L — Спецприём', canvas.width / 2, 426);
 }
 
-// Modern Fight HUD
 function drawFightHUD() {
   drawFighterHead(ctx, p1.data, 48, 46, 26, 1, false);
   drawFighterHead(ctx, p2.data, canvas.width - 48, 46, 26, -1, false);
@@ -1304,51 +1280,57 @@ function drawFightHUD() {
 
   // Win Medallions
   for (let i = 0; i < 2; i++) {
-    ctx.fillStyle = i < p1Wins ? '#
-ffd700' : '#333';
-ctx.beginPath();
-ctx.arc(p1X + 14 + i * 22, barY + 38, 7, 0, Math.PI * 2);
-ctx.fill();
-ctx.fillStyle = i < p2Wins ? '#ffd700' : '#333';
-ctx.beginPath();
-ctx.arc(p2X + barW - 14 - i * 22, barY + 38, 7, 0, Math.PI * 2);
-ctx.fill();
+    ctx.fillStyle = i < p1Wins ? '#ffd700' : '#333';
+    ctx.beginPath();
+    ctx.arc(p1X + 14 + i * 22, barY + 38, 7, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = i < p2Wins ? '#ffd700' : '#333';
+    ctx.beginPath();
+    ctx.arc(p2X + barW - 14 - i * 22, barY + 38, 7, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Clock
+  ctx.textAlign = 'center';
+  ctx.fillStyle = roundClock <= 10 ? '#ff1744' : '#ffd54f';
+  ctx.font = 'bold 34px Segoe UI, sans-serif';
+  ctx.fillText(String(roundClock).padStart(2, '0'), canvas.width / 2, 50);
 }
-// Clock
-ctx.textAlign = 'center';
-ctx.fillStyle = roundClock <= 10 ? '#ff1744' : '#ffd54f';
-ctx.font = 'bold 34px Segoe UI, sans-serif';
-ctx.fillText(String(roundClock).padStart(2, '0'), canvas.width / 2, 50);
-}
+
 function render() {
-ctx.save();
-if (shakeTimer > 0) {
-ctx.translate((Math.random() - 0.5) * 10, (Math.random() - 0.5) * 10);
-}
-if (gameState === 'SELECT_P1' || gameState === 'SELECT_P2') {
-drawSelectScreen();
-} else {
-drawArena();
-drawFighter(ctx, p1);
-drawFighter(ctx, p2);
-// Energy Projectiles with Glow
-projectiles.forEach(pr => {
-const glow = ctx.createRadialGradient(pr.x, pr.y, 2, pr.x, pr.y, 24);
-glow.addColorStop(0, '#fff');
-glow.addColorStop(0.45, pr.color);
-glow.addColorStop(1, 'rgba(0,0,0,0)');
-ctx.fillStyle = glow;
-ctx.beginPath();
-ctx.arc(pr.x, pr.y, 24, 0, Math.PI * 2);
-ctx.fill();
-});
-particles.forEach(pt => {
-ctx.fillStyle = pt.color;
-ctx.beginPath();
-ctx.arc(pt.x, pt.y, pt.size / 2, 0, Math.PI * 2);
-ctx.fill();
-});
-drawFightHUD();
+  ctx.save();
+  if (shakeTimer > 0) {
+    ctx.translate((Math.random() - 0.5) * 10, (Math.random() - 0.5) * 10);
+  }
+
+  if (gameState === 'SELECT_P1' || gameState === 'SELECT_P2') {
+    drawSelectScreen();
+  } else {
+    drawArena();
+    drawFighter(ctx, p1);
+    drawFighter(ctx, p2);
+
+    projectiles.forEach(pr => {
+      const glow = ctx.createRadialGradient(pr.x, pr.y, 2, pr.x, pr.y, 24);
+      glow.addColorStop(0, '#fff');
+      glow.addColorStop(0.45, pr.color);
+      glow.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(pr.x, pr.y, 24, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    particles.forEach(pt => {
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, pt.size / 2, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    draw
+FightHUD();
 if (bannerText) {
 ctx.textAlign = 'center';
 ctx.fillStyle = 'rgba(0,0,0,0.6)';
@@ -1372,3 +1354,6 @@ render();
 requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
+ </script>
+</body>
+</html>
