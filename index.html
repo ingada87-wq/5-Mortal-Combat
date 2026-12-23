@@ -1,0 +1,1335 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>MORTAL KOMBAT: PHOTO EDITION</title>
+<script src="https://telegram.org"></script>
+<style>
+  * {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: manipulation;
+  }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: #0a0608;
+    color: #fff;
+    font-family: 'Courier New', Courier, monospace;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+  #game-wrapper {
+    position: relative;
+    width: 100%;
+    height: 100%;
+    max-width: 1000px;
+    max-height: 620px;
+    display: flex;
+    flex-direction: column;
+    background: #140b10;
+    border: 2px solid #4a1c24;
+    box-shadow: 0 0 30px rgba(200, 20, 40, 0.35);
+  }
+  canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+    image-rendering: pixelated;
+  }
+  #top-controls {
+    position: absolute;
+    top: 8px;
+    right: 10px;
+    z-index: 20;
+    display: flex;
+    gap: 8px;
+  }
+  .hud-btn {
+    background: rgba(20, 10, 15, 0.85);
+    border: 1px solid #d4af37;
+    color: #ffd700;
+    font-family: inherit;
+    font-size: 12px;
+    font-weight: bold;
+    padding: 5px 9px;
+    cursor: pointer;
+    border-radius: 4px;
+  }
+  .hud-btn:active {
+    transform: scale(0.95);
+  }
+  #mobile-controls {
+    display: none;
+    position: absolute;
+    bottom: 8px;
+    left: 0;
+    width: 100%;
+    padding: 0 12px;
+    justify-content: space-between;
+    align-items: flex-end;
+    z-index: 15;
+    pointer-events: none;
+  }
+  .pad-group {
+    display: flex;
+    gap: 8px;
+    pointer-events: auto;
+  }
+  .dpad {
+    display: grid;
+    grid-template-columns: repeat(3, 46px);
+    grid-template-rows: repeat(2, 46px);
+    gap: 4px;
+  }
+  .ctrl-btn {
+    background: rgba(30, 15, 22, 0.78);
+    border: 2px solid rgba(212, 175, 55, 0.65);
+    color: #fff;
+    font-weight: bold;
+    font-size: 14px;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    active-background: rgba(212, 175, 55, 0.4);
+  }
+  .ctrl-btn.pressed {
+    background: rgba(212, 175, 55, 0.45);
+    border-color: #fff;
+  }
+  .act-btn {
+    width: 54px;
+    height: 54px;
+    border-radius: 50%;
+    font-size: 12px;
+    flex-direction: column;
+  }
+  .act-punch { border-color: #ff5252; color: #ff8a80; }
+  .act-kick  { border-color: #40c4ff; color: #80d8ff; }
+  .act-spec  { border-color: #ffd740; color: #ffe57f; }
+  .act-block { border-color: #69f0ae; color: #b9f6ca; }
+
+  @media (pointer: coarse), (max-width: 820px) {
+    #mobile-controls.active {
+      display: flex;
+    }
+  }
+</style>
+</head>
+<body>
+
+<div id="game-wrapper">
+  <div id="top-controls">
+    <button class="hud-btn" id="btn-roster" style="display:none;">БОЙЦЫ</button>
+    <button class="hud-btn" id="btn-sound">ЗВУК: ВКЛ</button>
+  </div>
+  <canvas id="gameCanvas" width="800" height="450"></canvas>
+
+  <div id="mobile-controls">
+    <div class="pad-group">
+      <div class="dpad">
+        <div></div>
+        <div class="ctrl-btn" data-key="up">▲</div>
+        <div></div>
+        <div class="ctrl-btn" data-key="left">◀</div>
+        <div class="ctrl-btn" data-key="down">▼</div>
+        <div class="ctrl-btn" data-key="right">▶</div>
+      </div>
+    </div>
+    <div class="pad-group">
+      <div class="ctrl-btn act-btn act-block" data-key="block">БЛОК</div>
+      <div class="ctrl-btn act-btn act-punch" data-key="punch">РУКА</div>
+      <div class="ctrl-btn act-btn act-kick" data-key="kick">НОГА</div>
+      <div class="ctrl-btn act-btn act-spec" data-key="special">СПЕЦ</div>
+    </div>
+  </div>
+</div>
+
+<script>
+// Telegram Mini App init
+if (window.Telegram && window.Telegram.WebApp) {
+  const tg = window.Telegram.WebApp;
+  tg.ready();
+  tg.expand();
+  if (tg.requestFullscreen) {
+    try { tg.requestFullscreen(); } catch (e) {}
+  }
+}
+
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const mobileControls = document.getElementById('mobile-controls');
+const btnSound = document.getElementById('btn-sound');
+const btnRoster = document.getElementById('btn-roster');
+
+// Audio System (Web Audio API 16-bit synth)
+let audioCtx = null;
+let soundEnabled = true;
+
+function initAudio() {
+  if (!audioCtx) {
+    audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  }
+  if (audioCtx.state === 'suspended') {
+    audioCtx.resume();
+  }
+}
+
+function playTone(freq, type, duration, vol = 0.15, slideTo = null) {
+  if (!soundEnabled) return;
+  initAudio();
+  const osc = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+  if (slideTo) {
+    osc.frequency.exponentialRampToValueAtTime(slideTo, audioCtx.currentTime + duration);
+  }
+  gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start();
+  osc.stop(audioCtx.currentTime + duration);
+}
+
+function playNoise(duration, vol = 0.2) {
+  if (!soundEnabled) return;
+  initAudio();
+  const bufferSize = audioCtx.sampleRate * duration;
+  const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+  const data = buffer.getChannelData(0);
+  for (let i = 0; i < bufferSize; i++) data[i] = Math.random() * 2 - 1;
+  const noise = audioCtx.createBufferSource();
+  noise.buffer = buffer;
+  const filter = audioCtx.createBiquadFilter();
+  filter.type = 'lowpass';
+  filter.frequency.value = 900;
+  const gain = audioCtx.createGain();
+  gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+  noise.connect(filter);
+  filter.connect(gain);
+  gain.connect(audioCtx.destination);
+  noise.start();
+}
+
+const SFX = {
+  select: () => playTone(520, 'square', 0.08, 0.1),
+  confirm: () => { playTone(440, 'square', 0.08, 0.12); setTimeout(() => playTone(660, 'square', 0.15, 0.12), 80); },
+  swing: () => playTone(220, 'triangle', 0.1, 0.1, 90),
+  hit: () => { playNoise(0.14, 0.28); playTone(110, 'sawtooth', 0.12, 0.2, 45); },
+  block: () => playTone(320, 'square', 0.07, 0.12, 180),
+  special: () => { playTone(300, 'sawtooth', 0.25, 0.15, 780); },
+  fight: () => { playTone(160, 'sawtooth', 0.35, 0.2, 110); },
+  win: () => {
+    [330, 440, 554, 659].forEach((f, i) => setTimeout(() => playTone(f, 'square', 0.16, 0.14), i * 110));
+  }
+};
+
+btnSound.addEventListener('click', () => {
+  soundEnabled = !soundEnabled;
+  btnSound.textContent = soundEnabled ? 'ЗВУК: ВКЛ' : 'ЗВУК: ВЫКЛ';
+});
+
+btnRoster.addEventListener('click', () => {
+  SFX.select();
+  resetToSelect();
+});
+
+// Fighters Database (crafted from the 5 reference photos)
+const FIGHTERS = [
+  {
+    id: 'viktor',
+    name: 'VIKTOR',
+    title: 'ЖЕЛЕЗНЫЙ ВЗГЛЯД',
+    skin: '#e0a98f',
+    hair: 'bald',
+    beard: 'full_ginger',
+    beardColor: '#7a4b32',
+    outfit: 'suit', // Black jacket + white shirt
+    pantsColor: '#16161a',
+    projColor: '#ff9800',
+    projShape: 'orb',
+    specialName: 'СИЛОВОЙ ИМПУЛЬС'
+  },
+  {
+    id: 'marcus',
+    name: 'MARCUS',
+    title: 'ТЕНЬ АРЕНЫ',
+    skin: '#c99378',
+    hair: 'bald',
+    beard: 'stubble_salt',
+    beardColor: '#4e423d',
+    outfit: 'hoodie', // Black hoodie
+    pantsColor: '#1b1d24',
+    projColor: '#9c27b0',
+    projShape: 'wave',
+    specialName: 'ТЕНЕВОЙ ШАР'
+  },
+  {
+    id: 'artur',
+    name: 'ARTUR',
+    title: 'ЧЕРНИЛЬНЫЙ КУЛАК',
+    skin: '#dfa68c',
+    hair: 'short_dark',
+    hairColor: '#1c1512',
+    beard: 'full_salt',
+    beardColor: '#3b322e',
+    tattoos: 'arms', // Heavy sleeve tattoos + ring
+    outfit: 'tshirt_black',
+    pantsColor: '#1c222e',
+    projColor: '#ff3d00',
+    projShape: 'fire',
+    specialName: 'ОГНЕННЫЙ УДАР'
+  },
+  {
+    id: 'dante',
+    name: 'DANTE',
+    title: 'УЛИЧНЫЙ ОРАКУЛ',
+    skin: '#cf977a',
+    hair: 'cap_black', // Black cap
+    beard: 'goatee_salt',
+    beardColor: '#3a322f',
+    tattoos: 'face_neck', // Face & neck tattoos + nose ring
+    outfit: 'tshirt_white',
+    pantsColor: '#151518',
+    projColor: '#00e5ff',
+    projShape: 'diamond',
+    specialName: 'ЭНЕРГО-РОМБ'
+  },
+  {
+    id: 'alex',
+    name: 'ALEX',
+    title: 'КИБЕР-ТАКТИК',
+    skin: '#e2ab92',
+    hair: 'spiky_brown',
+    hairColor: '#2a1a14',
+    beard: 'light_stubble',
+    beardColor: '#6b4d3e',
+    glasses: true, // Black rectangular glasses + watch
+    outfit: 'tshirt_black_watch',
+    pantsColor: '#1c2536',
+    projColor: '#00ff66',
+    projShape: 'beam',
+    specialName: 'ЛАЗЕРНЫЙ РАЗРЯД'
+  }
+];
+
+// Game State
+let gameState = 'SELECT_P1'; // SELECT_P1, SELECT_P2, INTRO, FIGHT, ROUND_OVER, MATCH_OVER
+let cursorIdx = 0;
+let p1Index = 0;
+let p2Index = 1;
+let stateTimer = 0;
+let roundNum = 1;
+let p1Wins = 0;
+let p2Wins = 0;
+let roundClock = 60;
+let lastSecondTime = 0;
+let bannerText = '';
+let bannerSub = '';
+let shakeTimer = 0;
+
+const GROUND_Y = 385;
+let p1 = null;
+let p2 = null;
+let projectiles = [];
+let particles = [];
+
+// Input State
+const keys = {
+  left: false, right: false, up: false, down: false,
+  punch: false, kick: false, block: false, special: false
+};
+const justPressed = {
+  left: false, right: false, up: false, down: false,
+  punch: false, kick: false, block: false, special: false
+};
+
+function setKey(action, isDown) {
+  if (isDown && !keys[action]) {
+    justPressed[action] = true;
+  }
+  keys[action] = isDown;
+}
+
+window.addEventListener('keydown', (e) => {
+  initAudio();
+  const code = e.code;
+  if (code === 'ArrowLeft' || code === 'KeyA') setKey('left', true);
+  if (code === 'ArrowRight' || code === 'KeyD') setKey('right', true);
+  if (code === 'ArrowUp' || code === 'KeyW') setKey('up', true);
+  if (code === 'ArrowDown' || code === 'KeyS') setKey('down', true);
+  if (code === 'KeyJ' || code === 'KeyZ') setKey('punch', true);
+  if (code === 'KeyK' || code === 'KeyX') setKey('kick', true);
+  if (code === 'KeyL' || code === 'KeyC') setKey('special', true);
+  if (code === 'ShiftLeft' || code === 'KeyV') setKey('block', true);
+  if (code === 'Enter' || code === 'Space') setKey('punch', true);
+});
+
+window.addEventListener('keyup', (e) => {
+  const code = e.code;
+  if (code === 'ArrowLeft' || code === 'KeyA') setKey('left', false);
+  if (code === 'ArrowRight' || code === 'KeyD') setKey('right', false);
+  if (code === 'ArrowUp' || code === 'KeyW') setKey('up', false);
+  if (code === 'ArrowDown' || code === 'KeyS') setKey('down', false);
+  if (code === 'KeyJ' || code === 'KeyZ') setKey('punch', false);
+  if (code === 'KeyK' || code === 'KeyX') setKey('kick', false);
+  if (code === 'KeyL' || code === 'KeyC') setKey('special', false);
+  if (code === 'ShiftLeft' || code === 'KeyV') setKey('block', false);
+  if (code === 'Enter' || code === 'Space') setKey('punch', false);
+});
+
+// Touch Controls
+document.querySelectorAll('.ctrl-btn').forEach(btn => {
+  const k = btn.dataset.key;
+  if (!k) return;
+  btn.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    initAudio();
+    btn.classList.add('pressed');
+    setKey(k, true);
+  }, { passive: false });
+  btn.addEventListener('touchend', (e) => {
+    e.preventDefault();
+    btn.classList.remove('pressed');
+    setKey(k, false);
+  }, { passive: false });
+});
+
+// Canvas tap for Select Screen
+canvas.addEventListener('pointerdown', (e) => {
+  initAudio();
+  const rect = canvas.getBoundingClientRect();
+  const scaleX = canvas.width / rect.width;
+  const scaleY = canvas.height / rect.height;
+  const mx = (e.clientX - rect.left) * scaleX;
+  const my = (e.clientY - rect.top) * scaleY;
+
+  if (gameState === 'SELECT_P1' || gameState === 'SELECT_P2') {
+    const startX = 75;
+    const cardW = 120;
+    const gap = 12;
+    const cardY = 125;
+    const cardH = 145;
+
+    for (let i = 0; i < FIGHTERS.length; i++) {
+      const cx = startX + i * (cardW + gap);
+      if (mx >= cx && mx <= cx + cardW && my >= cardY && my <= cardY + cardH) {
+        cursorIdx = i;
+        confirmSelection();
+        return;
+      }
+    }
+  } else if (gameState === 'MATCH_OVER') {
+    resetToSelect();
+  }
+});
+
+function confirmSelection() {
+  if (gameState === 'SELECT_P1') {
+    p1Index = cursorIdx;
+    SFX.confirm();
+    gameState = 'SELECT_P2';
+    cursorIdx = (p1Index + 1) % FIGHTERS.length;
+  } else if (gameState === 'SELECT_P2') {
+    p2Index = cursorIdx;
+    SFX.confirm();
+    startMatch();
+  }
+}
+
+function resetToSelect() {
+  gameState = 'SELECT_P1';
+  cursorIdx = p1Index;
+  mobileControls.classList.remove('active');
+  btnRoster.style.display = 'none';
+}
+
+function createFighterInstance(fighterData, x, facing, isAI) {
+  return {
+    data: fighterData,
+    x: x,
+    y: GROUND_Y,
+    vx: 0,
+    vy: 0,
+    facing: facing, // 1 right, -1 left
+    isAI: isAI,
+    hp: 100,
+    maxHp: 100,
+    state: 'IDLE', // IDLE, WALK, JUMP, CROUCH, BLOCK, PUNCH, KICK, SPECIAL, HURT, WIN, LOSE
+    stateTime: 0,
+    hitRegistered: false,
+    specialCooldown: 0,
+    animFrame: 0,
+    aiTimer: 0,
+    aiAction: 'IDLE'
+  };
+}
+
+function startMatch() {
+  p1Wins = 0;
+  p2Wins = 0;
+  roundNum = 1;
+  btnRoster.style.display = 'inline-block';
+  mobileControls.classList.add('active');
+  startRound();
+}
+
+function startRound() {
+  p1 = createFighterInstance(FIGHTERS[p1Index], 200, 1, false);
+  p2 = createFighterInstance(FIGHTERS[p2Index], 600, -1, true);
+  projectiles = [];
+  particles = [];
+  roundClock = 60;
+  lastSecondTime = performance.now();
+  gameState = 'INTRO';
+  stateTimer = 95;
+  bannerText = `ROUND ${roundNum}`;
+  bannerSub = 'READY...';
+  SFX.fight();
+}
+
+// Pixel Portrait Renderer (used in Select Screen, HUD, and Fighter Head)
+function drawPortrait(ctx, f, cx, cy, scale = 1, facing = 1) {
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.scale(scale * facing, scale);
+
+  // Head base
+  ctx.fillStyle = f.skin;
+  ctx.fillRect(-16, -22, 32, 38);
+  ctx.fillRect(-13, -26, 26, 4);
+  ctx.fillRect(-12, 16, 24, 5);
+
+  // Shading on cheek
+  ctx.fillStyle = 'rgba(0,0,0,0.14)';
+  ctx.fillRect(-16, -6, 6, 22);
+
+  // Hair / Cap
+  if (f.hair === 'short_dark') {
+    ctx.fillStyle = f.hairColor;
+    ctx.fillRect(-16, -29, 32, 10);
+    ctx.fillRect(-17, -23, 4, 14);
+  } else if (f.hair === 'spiky_brown') {
+    ctx.fillStyle = f.hairColor;
+    ctx.fillRect(-16, -30, 32, 11);
+    ctx.fillRect(-13, -34, 7, 5);
+    ctx.fillRect(-2, -35, 8, 6);
+    ctx.fillRect(8, -33, 7, 4);
+    ctx.fillRect(-17, -22, 3, 12);
+  } else if (f.hair === 'cap_black') {
+    ctx.fillStyle = '#141418';
+    ctx.fillRect(-17, -30, 34, 12);
+    ctx.fillRect(-10, -21, 31, 4); // Visor pointing forward
+  }
+
+  // Face Tattoos (Dante)
+  if (f.tattoos === 'face_neck') {
+    ctx.fillStyle = '#263238';
+    ctx.fillRect(7, -18, 8, 2); // Eyebrow script
+    ctx.fillRect(9, -3, 3, 3);  // Cheek butterfly/diamond
+    ctx.fillRect(-11, -3, 3, 3);
+  }
+
+  // Eyebrows & Eyes
+  ctx.fillStyle = '#231815';
+  ctx.fillRect(-9, -12, 7, 2);
+  ctx.fillRect(4, -12, 8, 2);
+
+  // Eyes
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(-8, -9, 5, 3);
+  ctx.fillRect(5, -9, 5, 3);
+  ctx.fillStyle = '#111';
+  ctx.fillRect(-6, -9, 3, 3);
+  ctx.fillRect(7, -9, 3, 3);
+
+  // Glasses (Alex)
+  if (f.glasses) {
+    ctx.strokeStyle = '#111';
+    ctx.lineWidth = 2;
+    ctx.strokeRect(-11, -11, 10, 7);
+    ctx.strokeRect(3, -11, 10, 7);
+    ctx.fillStyle = '#111';
+    ctx.fillRect(-1, -9, 4, 2);
+    ctx.fillRect(-16, -9, 5, 2);
+  }
+
+  // Nose & Nose Ring
+  ctx.fillStyle = 'rgba(0,0,0,0.22)';
+  ctx.fillRect(1, -8, 3, 9);
+  if (f.tattoos === 'face_neck') {
+    ctx.fillStyle = '#ffd54f';
+    ctx.fillRect(3, -1, 2, 2);
+  }
+
+  // Beard / Stubble
+  if (f.beard === 'full_ginger') {
+    ctx.fillStyle = f.beardColor;
+    ctx.fillRect(-16, 2, 32, 16);
+    ctx.fillRect(-12, 18, 24, 5);
+    ctx.fillStyle = '#9e6b4b';
+    ctx.fillRect(-6, 5, 14, 3); // Mustache highlight
+  } else if (f.beard === 'full_salt') {
+    ctx.fillStyle = f.beardColor;
+    ctx.fillRect(-16, 2, 32, 15);
+    ctx.fillRect(-12, 17, 24, 4);
+    ctx.fillStyle = '#8c827d'; // Grey streaks
+    ctx.fillRect(-8, 12, 5, 5);
+    ctx.fillRect(4, 13, 6, 5);
+  } else if (f.beard === 'goatee_salt') {
+    ctx.fillStyle = f.beardColor;
+    ctx.fillRect(-6, 3, 16, 3);
+    ctx.fillRect(-8, 11, 18, 9);
+    ctx.fillStyle = '#908884';
+    ctx.fillRect(-2, 14, 8, 4);
+  } else if (f.beard === 'stubble_salt' || f.beard === 'light_stubble') {
+    ctx.fillStyle = 'rgba(55, 42, 36, 0.45)';
+    ctx.fillRect(-15, 3, 30, 15);
+    ctx.fillRect(-11, 18, 22, 3);
+  }
+
+  // Mouth
+  ctx.fillStyle = '#a85d52';
+  ctx.fillRect(-3, 7, 9, 2);
+
+  ctx.restore();
+}
+
+// Full-body Animated Fighter Renderer
+function drawFighter(ctx, fighter) {
+  const f = fighter.data;
+  const x = Math.round(fighter.x);
+  const y = Math.round(fighter.y);
+  const dir = fighter.facing;
+  const bob = (fighter.state === 'IDLE' || fighter.state === 'WALK')
+    ? Math.sin(fighter.animFrame * 0.15) * 3 : 0;
+
+  ctx.save();
+  ctx.translate(x, y);
+
+  // Shadow on floor
+  ctx.fillStyle = 'rgba(0,0,0,0.45)';
+  ctx.beginPath();
+  ctx.ellipse(0, 4, 36, 9, 0, 0, Math.PI * 2);
+  ctx.fill();
+
+  if (fighter.state === 'LOSE') {
+    // Knocked down pose
+    ctx.rotate(dir * Math.PI / 2);
+    ctx.translate(-20, -15);
+  }
+
+  ctx.scale(dir, 1);
+
+  const crouchOffset = (fighter.state === 'CROUCH' || fighter.state === 'BLOCK') ? 22 : 0;
+  const walkSwing = fighter.state === 'WALK' ? Math.sin(fighter.animFrame * 0.25) * 14 : 0;
+
+  // --- LEGS ---
+  ctx.fillStyle = f.pantsColor;
+  if (fighter.state === 'KICK') {
+    // Standing leg
+    ctx.fillRect(-14, -68 + crouchOffset, 16, 68 - crouchOffset);
+    ctx.fillStyle = '#111';
+    ctx.fillRect(-16, -8, 22, 8);
+    // High kicking leg
+    ctx.save();
+    ctx.translate(6, -64);
+    ctx.rotate(-0.35);
+    ctx.fillStyle = f.pantsColor;
+    ctx.fillRect(0, -8, 66, 16);
+    ctx.fillStyle = '#222';
+    ctx.fillRect(60, -9, 14, 18); // Boot
+    ctx.restore();
+  } else {
+    // Back leg
+    ctx.save();
+    ctx.translate(-8, -68 + crouchOffset);
+    ctx.rotate((-walkSwing) * Math.PI / 180);
+    ctx.fillStyle = '#101014';
+    ctx.fillRect(-8, 0, 16, 68 - crouchOffset);
+    ctx.fillRect(-8, 60 - crouchOffset, 22, 8);
+    ctx.restore();
+
+    // Front leg
+    ctx.save();
+    ctx.translate(8, -68 + crouchOffset);
+    ctx.rotate((walkSwing) * Math.PI / 180);
+    ctx.fillStyle = f.pantsColor;
+    ctx.fillRect(-8, 0, 16, 68 - crouchOffset);
+    ctx.fillStyle = '#111';
+    ctx.fillRect(-6, 60 - crouchOffset, 24, 8);
+    ctx.restore();
+  }
+
+  // --- TORSO ---
+  const torsoY = -126 + crouchOffset + bob;
+  if (f.outfit === 'suit') {
+    // Viktor: Black blazer + white shirt
+    ctx.fillStyle = '#151518';
+    ctx.fillRect(-20, torsoY, 40, 62);
+    ctx.fillStyle = '#f0f0f0';
+    ctx.beginPath();
+    ctx.moveTo(-4, torsoY);
+    ctx.lineTo(12, torsoY);
+    ctx.lineTo(4, torsoY + 28);
+    ctx.fill();
+  } else if (f.outfit === 'hoodie') {
+    // Marcus: Black hoodie
+    ctx.fillStyle = '#18181c';
+    ctx.fillRect(-21, torsoY, 42, 62);
+    ctx.fillStyle = '#25252b';
+    ctx.fillRect(-22, torsoY - 4, 24, 14); // Hood collar
+  } else if (f.outfit === 'tshirt_white') {
+    // Dante: White T-shirt + neck tattoo
+    ctx.fillStyle = '#eceff1';
+    ctx.fillRect(-20, torsoY, 40, 62);
+    ctx.fillStyle = f.skin;
+    ctx.fillRect(-8, torsoY - 6, 16, 12);
+    ctx.fillStyle = '#263238';
+    ctx.fillRect(-6, torsoY - 2, 12, 6); // Neck tattoo
+  } else {
+    // Artur & Alex: Black T-shirt
+    ctx.fillStyle = '#16161a';
+    ctx.fillRect(-20, torsoY, 40, 62);
+  }
+
+  // --- HEAD ---
+  drawPortrait(ctx, f, 2, torsoY - 24, 0.85, 1);
+
+  // --- ARMS ---
+  const shoulderY = torsoY + 10;
+  if (fighter.state === 'PUNCH') {
+    // Extended punch arm
+    ctx.fillStyle = (f.outfit === 'suit' || f.outfit === 'hoodie') ? '#151518' : f.skin;
+    ctx.fillRect(8, shoulderY, 58, 14);
+    if (f.tattoos === 'arms') {
+      ctx.fillStyle = '#37474f';
+      ctx.fillRect(24, shoulderY + 2, 32, 10);
+      ctx.fillStyle = '#b71c1c';
+      ctx.fillRect(36, shoulderY + 4, 8, 6);
+    }
+    // Fist
+    ctx.fillStyle = f.skin;
+    ctx.fillRect(62, shoulderY - 2, 14, 16);
+    if (f.tattoos === 'arms') {
+      ctx.fillStyle = '#ffd54f'; // Gold ring
+      ctx.fillRect(66, shoulderY + 2, 4, 6);
+    }
+  } else if (fighter.state === 'SPECIAL') {
+    // Both hands thrust forward
+    ctx.fillStyle = f.skin;
+    ctx.fillRect(10, shoulderY + 4, 46, 14);
+    ctx.fillStyle = f.projColor;
+    ctx.beginPath();
+    ctx.arc(62, shoulderY + 11, 14 + Math.sin(fighter.animFrame * 0.8) * 4, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (fighter.state === 'BLOCK') {
+    // Guard arms up in front of face
+    ctx.fillStyle = (f.outfit === 'suit' || f.outfit === 'hoodie') ? '#1c1c22' : f.skin;
+    ctx.fillRect(10, shoulderY - 26, 14, 38);
+    if (f.outfit === 'tshirt_black_watch') {
+      ctx.fillStyle = '#111';
+      ctx.fillRect(9, shoulderY - 12, 16, 6); // G-Shock watch
+    }
+  } else {
+    // Fighting guard stance arms
+    const guardBob = Math.cos(fighter.animFrame * 0.15) * 3;
+    ctx.fillStyle = (f.outfit === 'suit' || f.outfit === 'hoodie') ? '#18181d' : f.skin;
+    ctx.fillRect(6, shoulderY + guardBob, 14, 24);
+    ctx.fillRect(14, shoulderY + 10 + guardBob, 18, 12);
+    if (f.tattoos === 'arms') {
+      ctx.fillStyle = '#455a64';
+      ctx.fillRect(10, shoulderY + 8 + guardBob, 18, 12);
+    }
+    if (f.outfit === 'tshirt_black_watch') {
+      ctx.fillStyle = '#000';
+      ctx.fillRect(24, shoulderY + 9 + guardBob, 5, 13);
+    }
+    // Fist
+    ctx.fillStyle = f.skin;
+    ctx.fillRect(28, shoulderY + 6 + guardBob, 11, 12);
+  }
+
+  // Hurt flash
+  if (fighter.state === 'HURT') {
+    ctx.fillStyle = 'rgba(255, 40, 40, 0.35)';
+    ctx.fillRect(-25, torsoY - 48, 55, 175);
+  }
+
+  ctx.restore();
+}
+
+// Spawn hit sparks / blood pixels
+function spawnParticles(x, y, color, count = 14) {
+  for (let i = 0; i < count; i++) {
+    particles.push({
+      x, y,
+      vx: (Math.random() - 0.5) * 10,
+      vy: (Math.random() - 0.8) * 9,
+      size: 3 + Math.random() * 4,
+      color,
+      life: 18 + Math.random() * 12
+    });
+  }
+}
+
+// Update AI Controller
+function updateAI(ai, target) {
+  ai.aiTimer--;
+  const dist = Math.abs(target.x - ai.x);
+
+  if (ai.aiTimer <= 0) {
+    ai.aiTimer = 14 + Math.floor(Math.random() * 16);
+    const r = Math.random();
+
+    if (target.state === 'PUNCH' || target.state === 'KICK' || projectiles.some(p => p.owner !== ai)) {
+      ai.aiAction = r < 0.65 ? 'BLOCK' : 'JUMP';
+    } else if (dist > 260) {
+      if (r < 0.35 && ai.specialCooldown <= 0) ai.aiAction = 'SPECIAL';
+      else if (r < 0.85) ai.aiAction = 'APPROACH';
+      else ai.aiAction = 'IDLE';
+    } else if (dist > 95) {
+      if (r < 0.6) ai.aiAction = 'APPROACH';
+      else if (r < 0.8 && ai.specialCooldown <= 0) ai.aiAction = 'SPECIAL';
+      else ai.aiAction = 'RETREAT';
+    } else {
+      // Close combat range
+      if (r < 0.35) ai.aiAction = 'PUNCH';
+      else if (r < 0.68) ai.aiAction = 'KICK';
+      else if (r < 0.85) ai.aiAction = 'BLOCK';
+      else ai.aiAction = 'RETREAT';
+    }
+  }
+
+  const input = { left: false, right: false, up: false, down: false, punch: false, kick: false, block: false, special: false };
+  if (ai.aiAction === 'APPROACH') {
+    if (target.x > ai.x) input.right = true;
+    else input.left = true;
+  } else if (ai.aiAction === 'RETREAT') {
+    if (target.x > ai.x) input.left = true;
+    else input.right = true;
+  } else if (ai.aiAction === 'BLOCK') {
+    input.block = true;
+  } else if (ai.aiAction === 'JUMP') {
+    input.up = true;
+    ai.aiAction = 'IDLE';
+  } else if (ai.aiAction === 'PUNCH') {
+    input.punch = true;
+    ai.aiAction = 'IDLE';
+  } else if (ai.aiAction === 'KICK') {
+    input.kick = true;
+    ai.aiAction = 'IDLE';
+  } else if (ai.aiAction === 'SPECIAL') {
+    input.special = true;
+    ai.aiAction = 'IDLE';
+  }
+  return input;
+}
+
+function updateFighter(fighter, opponent, input) {
+  fighter.animFrame++;
+  if (fighter.specialCooldown > 0) fighter.specialCooldown--;
+
+  // Always face opponent when grounded & idle/walking
+  if (fighter.y >= GROUND_Y && ['IDLE', 'WALK', 'CROUCH', 'BLOCK'].includes(fighter.state)) {
+    fighter.facing = opponent.x >= fighter.x ? 1 : -1;
+  }
+
+  // State machine
+  if (fighter.stateTime > 0) {
+    fighter.stateTime--;
+    if (fighter.stateTime === 0 && !['WIN', 'LOSE'].includes(fighter.state)) {
+      fighter.state = 'IDLE';
+      fighter.hitRegistered = false;
+    }
+  }
+
+  const canAct = ['IDLE', 'WALK', 'CROUCH', 'BLOCK'].includes(fighter.state) && gameState === 'FIGHT';
+
+  if (canAct) {
+    fighter.vx = 0;
+
+    if (input.block) {
+      fighter.state = 'BLOCK';
+    } else if (input.special && fighter.specialCooldown <= 0 && fighter.y >= GROUND_Y) {
+      fighter.state = 'SPECIAL';
+      fighter.stateTime = 24;
+      fighter.specialCooldown = 85;
+      SFX.special();
+      projectiles.push({
+        x: fighter.x + fighter.facing * 55,
+        y: fighter.y - 105,
+        vx: fighter.facing * 9.5,
+        color: fighter.data.projColor,
+        shape: fighter.data.projShape,
+        owner: fighter
+      });
+    } else if (input.punch) {
+      fighter.state = 'PUNCH';
+      fighter.stateTime = 16;
+      fighter.hitRegistered = false;
+      SFX.swing();
+    } else if (input.kick) {
+      fighter.state = 'KICK';
+      fighter.stateTime = 20;
+      fighter.hitRegistered = false;
+      SFX.swing();
+    } else if (input.up && fighter.y >= GROUND_Y) {
+      fighter.vy = -15.5;
+      fighter.state = 'JUMP';
+      if (input.left) fighter.vx = -5;
+      if (input.right) fighter.vx = 5;
+    } else if (input.down && fighter.y >= GROUND_Y) {
+      fighter.state = 'CROUCH';
+    } else if (input.left) {
+      fighter.vx = -4.6;
+      fighter.state = 'WALK';
+    } else if (input.right) {
+      fighter.vx = 4.6;
+      fighter.state = 'WALK';
+    } else if (fighter.y >= GROUND_Y) {
+      fighter.state = 'IDLE';
+    }
+  }
+
+  // Hit detection during active frames
+  if ((fighter.state === 'PUNCH' || fighter.state === 'KICK') && !fighter.hitRegistered) {
+    const activeFrame = fighter.state === 'PUNCH' ? (fighter.stateTime <= 11 && fighter.stateTime >= 6)
+                                                   : (fighter.stateTime <= 13 && fighter.stateTime >= 7);
+    if (activeFrame) {
+      const reach = fighter.state === 'PUNCH' ? 88 : 102;
+      const dx = (opponent.x - fighter.x) * fighter.facing;
+      const dy = Math.abs(opponent.y - fighter.y);
+
+      if (dx > 10 && dx <= reach && dy < 75) {
+        fighter.hitRegistered = true;
+        applyDamage(opponent, fighter.state === 'PUNCH' ? 9 : 13, fighter.facing);
+      }
+    }
+  }
+
+  // Physics
+  fighter.x += fighter.vx;
+  fighter.y += fighter.vy;
+  if (fighter.y < GROUND_Y) {
+    fighter.vy += 0.85;
+  } else {
+    fighter.y = GROUND_Y;
+    fighter.vy = 0;
+    if (fighter.state === 'JUMP') fighter.state = 'IDLE';
+  }
+
+  // Arena bounds
+  fighter.x = Math.max(55, Math.min(canvas.width - 55, fighter.x));
+}
+
+function applyDamage(target, amount, knockDir) {
+  if (target.state === 'BLOCK') {
+    const chip = Math.max(1, Math.floor(amount * 0.2));
+    target.hp = Math.max(0, target.hp - chip);
+    target.vx = knockDir * 3;
+    SFX.block();
+    spawnParticles(target.x - knockDir * 15, target.y - 105, '#40c4ff', 8);
+  } else {
+    target.hp = Math.max(0, target.hp - amount);
+    target.state = 'HURT';
+    target.stateTime = 14;
+    target.vx = knockDir * 6;
+    shakeTimer = 7;
+    SFX.hit();
+    spawnParticles(target.x, target.y - 105, '#ff1744', 18);
+  }
+
+  if (target.hp <= 0 && gameState === 'FIGHT') {
+    finishRound();
+  }
+}
+
+function finishRound() {
+  gameState = 'ROUND_OVER';
+  stateTimer = 135;
+
+  if (p1.hp > p2.hp) {
+    p1Wins++;
+    p1.state = 'WIN';
+    p2.state = 'LOSE';
+    bannerText = `${p1.data.name} WINS`;
+  } else if (p2.hp > p1.hp) {
+    p2Wins++;
+    p2.state = 'WIN';
+    p1.state = 'LOSE';
+    bannerText = `${p2.data.name} WINS`;
+  } else {
+    bannerText = 'DRAW ROUND';
+  }
+
+  SFX.win();
+
+  if (p1Wins >= 2 || p2Wins >= 2) {
+    gameState = 'MATCH_OVER';
+    bannerSub = p1Wins >= 2 ? 'FLAWLESS VICTORY! НАЖМИ ДЛЯ НОВОГО БОЯ' : 'GAME OVER! НАЖМИ ДЛЯ РЕВАНША';
+  } else {
+    bannerSub = `СЧЁТ ${p1Wins} : ${p2Wins}`;
+  }
+}
+
+// Update Loop
+function update(now) {
+  // Handle Select Screen Keyboard Input
+  if (gameState === 'SELECT_P1' || gameState === 'SELECT_P2') {
+    if (justPressed.left) {
+      cursorIdx = (cursorIdx - 1 + FIGHTERS.length) % FIGHTERS.length;
+      SFX.select();
+    }
+    if (justPressed.right) {
+      cursorIdx = (cursorIdx + 1) % FIGHTERS.length;
+      SFX.select();
+    }
+    if (justPressed.punch || justPressed.kick) {
+      confirmSelection();
+    }
+  } else if (gameState === 'INTRO') {
+    stateTimer--;
+    if (stateTimer === 40) {
+      bannerText = 'FIGHT!';
+      bannerSub = '';
+      SFX.special();
+    }
+    if (stateTimer <= 0) {
+      gameState = 'FIGHT';
+      bannerText = '';
+    }
+  } else if (gameState === 'FIGHT') {
+    // Round timer
+    if (now - lastSecondTime >= 1000) {
+      lastSecondTime = now;
+      roundClock--;
+      if (roundClock <= 0) {
+        roundClock = 0;
+        finishRound();
+      }
+    }
+
+    const aiInput = updateAI(p2, p1);
+    updateFighter(p1, p2, keys);
+    updateFighter(p2, p1, aiInput);
+
+    // Update projectiles
+    for (let i = projectiles.length - 1; i >= 0; i--) {
+      const pr = projectiles[i];
+      pr.x += pr.vx;
+      const target = pr.owner === p1 ? p2 : p1;
+
+      if (Math.abs(pr.x - target.x) < 34 && Math.abs(pr.y - (target.y - 95)) < 65) {
+        applyDamage(target, 15, pr.vx > 0 ? 1 : -1);
+        spawnParticles(pr.x, pr.y, pr.color, 20);
+        projectiles.splice(i, 1);
+        continue;
+      }
+      if (pr.x < -30 || pr.x > canvas.width + 30) {
+        projectiles.splice(i, 1);
+      }
+    }
+  } else if (gameState === 'ROUND_OVER') {
+    stateTimer--;
+    if (stateTimer <= 0) {
+      roundNum++;
+      startRound();
+    }
+  } else if (gameState === 'MATCH_OVER') {
+    if (justPressed.punch || justPressed.kick) {
+      resetToSelect();
+    }
+  }
+
+  // Update particles
+  for (let i = particles.length - 1; i >= 0; i--) {
+    const pt = particles[i];
+    pt.x += pt.vx;
+    pt.y += pt.vy;
+    pt.vy += 0.45;
+    pt.life--;
+    if (pt.life <= 0) particles.splice(i, 1);
+  }
+
+  if (shakeTimer > 0) shakeTimer--;
+
+  // Clear one-shot presses
+  for (let k in justPressed) justPressed[k] = false;
+}
+
+// Render Arena Background (16-bit Shao Kahn's Courtyard style)
+function drawArena() {
+  // Dramatic twilight sky
+  const grad = ctx.createLinearGradient(0, 0, 0, GROUND_Y);
+  grad.addColorStop(0, '#120714');
+  grad.addColorStop(0.55, '#3b1224');
+  grad.addColorStop(1, '#6e2128');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, canvas.width, GROUND_Y);
+
+  // Blood Moon
+  ctx.fillStyle = '#ff6f43';
+  ctx.beginPath();
+  ctx.arc(400, 115, 44, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Temple silhouettes & Pillars
+  ctx.fillStyle = '#1b0c14';
+  ctx.fillRect(0, 165, canvas.width, 220);
+
+  for (let px = 60; px < canvas.width; px += 170) {
+    ctx.fillStyle = '#29131d';
+    ctx.fillRect(px, 120, 36, 265);
+    ctx.fillStyle = '#3d1c29';
+    ctx.fillRect(px - 6, 120, 48, 14);
+    // Torch flame
+    const flicker = Math.sin(performance.now() * 0.02 + px) * 3;
+    ctx.fillStyle = '#ff9800';
+    ctx.beginPath();
+    ctx.arc(px + 18, 195 + flicker, 7, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Stone Floor
+  ctx.fillStyle = '#261c21';
+  ctx.fillRect(0, GROUND_Y, canvas.width, canvas.height - GROUND_Y);
+  ctx.fillStyle = '#4a353e';
+  ctx.fillRect(0, GROUND_Y, canvas.width, 6);
+
+  // Perspective floor tiles
+  ctx.strokeStyle = '#171014';
+  ctx.lineWidth = 2;
+  for (let tx = -100; tx <= canvas.width + 100; tx += 80) {
+    ctx.beginPath();
+    ctx.moveTo(tx, GROUND_Y + 6);
+    ctx.lineTo(tx + (tx - 400) * 0.35, canvas.height);
+    ctx.stroke();
+  }
+}
+
+// Render Character Select Screen
+function drawSelectScreen() {
+  ctx.fillStyle = '#10070c';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // Header
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#ffd700';
+  ctx.font = 'bold 26px Courier New';
+  const header = gameState === 'SELECT_P1'
+    ? '1. ВЫБЕРИ СВОЕГО БОЙЦА (P1)'
+    : '2. ВЫБЕРИ СОПЕРНИКА (CPU)';
+  ctx.fillText(header, canvas.width / 2, 48);
+
+  ctx.fillStyle = '#b0bec5';
+  ctx.font = '14px Courier New';
+  ctx.fillText('НАЖМИ НА КАРТОЧКУ ИЛИ СТРЕЛКИ + ENTER / РУКА', canvas.width / 2, 74);
+
+  // Fighter Cards Row
+  const startX = 75;
+  const cardW = 120;
+  const gap = 12;
+  const cardY = 105;
+  const cardH = 155;
+
+  FIGHTERS.forEach((f, i) => {
+    const cx = startX + i * (cardW + gap);
+
+    // Card background
+    ctx.fillStyle = '#24121b';
+    ctx.fillRect(cx, cardY, cardW, cardH);
+
+    // Portrait
+    drawPortrait(ctx, f, cx + cardW / 2, cardY + 62, 1.45, 1);
+
+    // Name
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 15px Courier New';
+    ctx.fillText(f.name, cx + cardW / 2, cardY + 128);
+
+    ctx.fillStyle = '#ffab40';
+    ctx.font = '10px Courier New';
+    ctx.fillText(f.specialName, cx + cardW / 2, cardY + 145);
+
+    // Selection Borders
+    if (gameState === 'SELECT_P2' && i === p1Index) {
+      ctx.strokeStyle = '#00e676';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(cx, cardY, cardW, cardH);
+      ctx.fillStyle = '#00e676';
+      ctx.font = 'bold 12px Courier New';
+      ctx.fillText('P1', cx + 16, cardY + 16);
+    }
+
+    if (i === cursorIdx) {
+      ctx.strokeStyle = gameState === 'SELECT_P1' ? '#00e676' : '#ff1744';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(cx - 2, cardY - 2, cardW + 4, cardH + 4);
+      ctx.fillStyle = gameState === 'SELECT_P1' ? '#00e676' : '#ff1744';
+      ctx.font = 'bold 12px Courier New';
+      ctx.fillText(gameState === 'SELECT_P1' ? 'P1' : 'CPU', cx + cardW - 20, cardY + 16);
+    }
+  });
+
+  // Preview of selected fighter(s) at bottom
+  const leftFighter = gameState === 'SELECT_P1' ? FIGHTERS[cursorIdx] : FIGHTERS[p1Index];
+  const rightFighter = gameState === 'SELECT_P2' ? FIGHTERS[cursorIdx] : null;
+
+  ctx.fillStyle = '#00e676';
+  ctx.font = 'bold 18px Courier New';
+  ctx.fillText(`ИГРОК: ${leftFighter.name} — ${leftFighter.title}`, 230, 320);
+
+  if (rightFighter) {
+    ctx.fillStyle = '#ff5252';
+    ctx.fillText(`ПРОТИВ: ${rightFighter.name} — ${rightFighter.title}`, 570, 320);
+  }
+
+  // Controls hint bar
+  ctx.fillStyle = 'rgba(255,255,255,0.06)';
+  ctx.fillRect(60, 360, canvas.width - 120, 56);
+  ctx.fillStyle = '#ffd54f';
+  ctx.font = '13px Courier New';
+  ctx.fillText('УПРАВЛЕНИЕ ПК: A/D - Ходьба | W - Прыжок | Shift - Блок | J - Рука | K - Нога | L - Спецприём', canvas.width / 2, 392);
+}
+
+// Render Fight HUD (Health bars, portraits, timer, round wins)
+function drawFightHUD() {
+  // Portraits
+  drawPortrait(ctx, p1.data, 42, 42, 0.8, 1);
+  drawPortrait(ctx, p2.data, canvas.width - 42, 42, 0.8, -1);
+
+  // Health Bar Frames
+  const barW = 290;
+  const barH = 22;
+  const p1X = 76;
+  const p2X = canvas.width - 76 - barW;
+  const barY = 24;
+
+  // P1 Bar
+  ctx.fillStyle = '#4a0007';
+  ctx.fillRect(p1X, barY, barW, barH);
+  ctx.fillStyle = '#00e676';
+  const p1Fill = (p1.hp / p1.maxHp) * barW;
+  ctx.fillRect(p1X + (barW - p1Fill), barY, p1Fill, barH);
+  ctx.strokeStyle = '#ffd700';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(p1X, barY, barW, barH);
+
+  // P2 Bar
+  ctx.fillStyle = '#4a0007';
+  ctx.fillRect(p2X, barY, barW, barH);
+  ctx.fillStyle = '#00e676';
+  const p2Fill = (p2.hp / p2.maxHp) * barW;
+  ctx.fillRect(p2X, barY, p2Fill, barH);
+  ctx.strokeRect(p2X, barY, barW, barH);
+
+  // Names
+  ctx.font = 'bold 14px Courier New';
+  ctx.fillStyle = '#fff';
+  ctx.textAlign = 'left';
+  ctx.fillText(p1.data.name, p1X + 6, barY + 16);
+  ctx.textAlign = 'right';
+  ctx.fillText(p2.data.name, p2X + barW - 6, barY + 16);
+
+  // Win Medallions
+  for (let i = 0; i < 2; i++) {
+    ctx.fillStyle = i < p1Wins ? '#ffd700' : '#333';
+    ctx.beginPath();
+    ctx.arc(p1X + 12 + i * 20, barY + 34, 6, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.fillStyle = i < p2Wins ? '#ffd700' : '#333';
+    ctx.beginPath();
+    ctx.arc(p2X + barW - 12 - i * 20, barY + 34, 6, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // Timer
+  ctx.textAlign = 'center';
+  ctx.fillStyle = roundClock <= 10 ? '#ff1744' : '#ffd700';
+  ctx.font = 'bold 30px Courier New';
+  ctx.fillText(String(roundClock).padStart(2, '0'), canvas.width / 2, 46);
+}
+
+function render() {
+  ctx.save();
+  if (shakeTimer > 0) {
+    ctx.translate((Math.random() - 0.5) * 10, (Math.random() - 0.5) * 10);
+  }
+
+  if (gameState === 'SELECT_P1' || gameState === 'SELECT_P2') {
+    drawSelectScreen();
+  } else {
+    drawArena();
+    drawFighter(ctx, p1);
+    drawFighter(ctx, p2);
+
+    // Render Projectiles
+    projectiles.forEach(pr => {
+      ctx.fillStyle = pr.color;
+      ctx.beginPath();
+      if (pr.shape === 'beam') {
+        ctx.fillRect(pr.x - 22, pr.y - 5, 44, 10);
+      } else {
+        ctx.arc(pr.x, pr.y, 13, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.fillStyle = '#fff';
+      ctx.beginPath();
+      ctx.arc(pr.x, pr.y, 5, 0, Math.PI * 2);
+      ctx.fill();
+    });
+
+    // Render Particles
+    particles.forEach(pt => {
+      ctx.fillStyle = pt.color;
+      ctx.fillRect(pt.x, pt.y, pt.size, pt.size);
+    });
+
+    drawFightHUD();
+
+    // Center Banners (ROUND 1 / FIGHT / WINS)
+    if (bannerText) {
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(0,0,0,0.55)';
+      ctx.fillRect(0, 165, canvas.width, 95);
+
+      ctx.fillStyle = '#ff1744';
+      ctx.font = 'bold 46px Courier New';
+      ctx.fillText(bannerText, canvas.width / 2 + 3, 218 + 3);
+      ctx.fillStyle = '#ffd700';
+      ctx.fillText(bannerText, canvas.width / 2, 218);
+
+      if (bannerSub) {
+        ctx.fillStyle = '#fff';
+        ctx.font = 'bold 16px Courier New';
+        ctx.fillText(bannerSub, canvas.width / 2, 246);
+      }
+    }
+  }
+
+  ctx.restore();
+}
+
+function loop(now) {
+  update(now);
+  render();
+  requestAnimationFrame(loop);
+}
+
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
