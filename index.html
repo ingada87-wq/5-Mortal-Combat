@@ -26,17 +26,26 @@
     align-items: center;
     justify-content: center;
   }
-  #game-wrapper {
+  #game-container {
     position: relative;
     width: 100%;
     height: 100%;
-    max-width: 1060px;
-    max-height: 640px;
     display: flex;
     flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 4px;
+  }
+  #arena-box {
+    position: relative;
+    width: 100%;
+    max-width: 1020px;
+    aspect-ratio: 16 / 9;
+    max-height: 100%;
     background: #12090e;
     border: 2px solid #6b2430;
-    box-shadow: 0 0 40px rgba(220, 30, 50, 0.4);
+    box-shadow: 0 0 35px rgba(220, 30, 50, 0.35);
+    overflow: hidden;
   }
   canvas {
     width: 100%;
@@ -45,21 +54,21 @@
   }
   #top-controls {
     position: absolute;
-    top: 10px;
-    right: 12px;
-    z-index: 20;
+    top: 8px;
+    right: 8px;
+    z-index: 25;
     display: flex;
-    gap: 8px;
+    gap: 6px;
   }
   .hud-btn {
     background: linear-gradient(180deg, #2a121a 0%, #14080c 100%);
     border: 1px solid #e0b341;
     color: #ffe082;
     font-family: inherit;
-    font-size: 12px;
+    font-size: 11px;
     font-weight: 700;
-    letter-spacing: 0.5px;
-    padding: 6px 11px;
+    letter-spacing: 0.4px;
+    padding: 5px 9px;
     cursor: pointer;
     border-radius: 5px;
     box-shadow: 0 2px 8px rgba(0,0,0,0.6);
@@ -69,30 +78,26 @@
   }
   #mobile-controls {
     display: none;
-    position: absolute;
-    bottom: 10px;
-    left: 0;
     width: 100%;
-    padding: 0 14px;
+    max-width: 1020px;
+    padding: 8px 10px 4px;
     justify-content: space-between;
-    align-items: flex-end;
-    z-index: 15;
-    pointer-events: none;
+    align-items: center;
+    z-index: 20;
   }
   .pad-group {
     display: flex;
     gap: 8px;
-    pointer-events: auto;
   }
   .dpad {
     display: grid;
-    grid-template-columns: repeat(3, 48px);
-    grid-template-rows: repeat(2, 48px);
-    gap: 5px;
+    grid-template-columns: repeat(3, 46px);
+    grid-template-rows: repeat(2, 46px);
+    gap: 4px;
   }
   .ctrl-btn {
-    background: rgba(25, 14, 20, 0.82);
-    border: 2px solid rgba(224, 179, 65, 0.7);
+    background: rgba(30, 16, 24, 0.9);
+    border: 2px solid rgba(224, 179, 65, 0.75);
     color: #fff;
     font-weight: 700;
     font-size: 14px;
@@ -100,15 +105,14 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    backdrop-filter: blur(4px);
   }
   .ctrl-btn.pressed {
-    background: rgba(224, 179, 65, 0.45);
+    background: rgba(224, 179, 65, 0.5);
     border-color: #fff;
   }
   .act-btn {
-    width: 56px;
-    height: 56px;
+    width: 54px;
+    height: 54px;
     border-radius: 50%;
     font-size: 11px;
     flex-direction: column;
@@ -118,21 +122,61 @@
   .act-spec  { border-color: #ffd740; color: #ffe57f; }
   .act-block { border-color: #69f0ae; color: #b9f6ca; }
 
-  @media (pointer: coarse), (max-width: 840px) {
+  /* Portrait phone layout: arena on top, controls cleanly below */
+  @media (pointer: coarse) and (orientation: portrait), (max-width: 760px) and (orientation: portrait) {
+    #arena-box {
+      width: 100%;
+      height: auto;
+      aspect-ratio: 16 / 10;
+    }
     #mobile-controls.active {
       display: flex;
+      margin-top: 10px;
+    }
+  }
+
+  /* Landscape phone layout: overlay controls at bottom corners */
+  @media (pointer: coarse) and (orientation: landscape), (max-height: 520px) and (orientation: landscape) {
+    #arena-box {
+      height: 100%;
+      width: auto;
+      max-width: 100%;
+      aspect-ratio: 16 / 9;
+    }
+    #mobile-controls.active {
+      display: flex;
+      position: absolute;
+      bottom: 6px;
+      left: 0;
+      right: 0;
+      pointer-events: none;
+    }
+    #mobile-controls .pad-group {
+      pointer-events: auto;
+    }
+    .dpad {
+      grid-template-columns: repeat(3, 40px);
+      grid-template-rows: repeat(2, 40px);
+    }
+    .act-btn {
+      width: 48px;
+      height: 48px;
+      font-size: 10px;
     }
   }
 </style>
 </head>
 <body>
 
-<div id="game-wrapper">
-  <div id="top-controls">
-    <button class="hud-btn" id="btn-roster" style="display:none;">БОЙЦЫ</button>
-    <button class="hud-btn" id="btn-sound">ЗВУК: ВКЛ</button>
+<div id="game-container">
+  <div id="arena-box">
+    <div id="top-controls">
+      <button class="hud-btn" id="btn-pause" style="display:none;">ПАУЗА</button>
+      <button class="hud-btn" id="btn-roster" style="display:none;">БОЙЦЫ</button>
+      <button class="hud-btn" id="btn-sound">ЗВУК: ВКЛ</button>
+    </div>
+    <canvas id="gameCanvas" width="900" height="500"></canvas>
   </div>
-  <canvas id="gameCanvas" width="900" height="500"></canvas>
 
   <div id="mobile-controls">
     <div class="pad-group">
@@ -169,6 +213,7 @@ const ctx = canvas.getContext('2d');
 const mobileControls = document.getElementById('mobile-controls');
 const btnSound = document.getElementById('btn-sound');
 const btnRoster = document.getElementById('btn-roster');
+const btnPause = document.getElementById('btn-pause');
 
 // Audio System
 let audioCtx = null;
@@ -237,99 +282,76 @@ btnRoster.addEventListener('click', () => {
   resetToSelect();
 });
 
-// Fighters Database (using the 5 full-body PNG sprites)
+btnPause.addEventListener('click', () => {
+  togglePause();
+});
+
+// Fighters Database
 const FIGHTERS = [
-  {
-    id: 'jay',
-    file: 'jay.png',
-    name: 'ДЖЕЙ',
-    title: 'ЖЕЛЕЗНЫЙ ВЗГЛЯД',
-    projColor: '#ff9800',
-    specialName: 'СИЛОВОЙ ИМПУЛЬС',
-    sprite: null
-  },
-  {
-    id: 'sean',
-    file: 'sean.png',
-    name: 'ШОН',
-    title: 'ТЕНЬ АРЕНЫ',
-    projColor: '#b388ff',
-    specialName: 'ТЕНЕВОЙ ШАР',
-    sprite: null
-  },
-  {
-    id: 'scott',
-    file: 'scott.png',
-    name: 'СКОТТ',
-    title: 'ЧЕРНИЛЬНЫЙ КУЛАК',
-    projColor: '#ff3d00',
-    specialName: 'ОГНЕННЫЙ УДАР',
-    sprite: null
-  },
-  {
-    id: 'abz',
-    file: 'abz.png',
-    name: 'ЭБЗ',
-    title: 'УЛИЧНЫЙ ОРАКУЛ',
-    projColor: '#00e5ff',
-    specialName: 'ЭНЕРГО-РОМБ',
-    sprite: null
-  },
-  {
-    id: 'ritchie',
-    file: 'ritchie.png',
-    name: 'РИЧИ',
-    title: 'КИБЕР-ТАКТИК',
-    projColor: '#00e676',
-    specialName: 'ЛАЗЕРНЫЙ РАЗРЯД',
-    sprite: null
-  }
+  { id: 'jay', file: 'jay.png', name: 'ДЖЕЙ', title: 'ЖЕЛЕЗНЫЙ ВЗГЛЯД', projColor: '#ff9800', specialName: 'СИЛОВОЙ ИМПУЛЬС', sprite: null, parts: null },
+  { id: 'sean', file: 'sean.png', name: 'ШОН', title: 'ТЕНЬ АРЕНЫ', projColor: '#b388ff', specialName: 'ТЕНЕВОЙ ШАР', sprite: null, parts: null },
+  { id: 'scott', file: 'scott.png', name: 'СКОТТ', title: 'ЧЕРНИЛЬНЫЙ КУЛАК', projColor: '#ff3d00', specialName: 'ОГНЕННЫЙ УДАР', sprite: null, parts: null },
+  { id: 'abz', file: 'abz.png', name: 'ЭБЗ', title: 'УЛИЧНЫЙ ОРАКУЛ', projColor: '#00e5ff', specialName: 'ЭНЕРГО-РОМБ', sprite: null, parts: null },
+  { id: 'ritchie', file: 'ritchie.png', name: 'РИЧИ', title: 'КИБЕР-ТАКТИК', projColor: '#00e676', specialName: 'ЛАЗЕРНЫЙ РАЗРЯД', sprite: null, parts: null }
 ];
 
-// Automatic Chromakey Removal (#00FF00 -> Transparent)
-function removeGreenScreen(img) {
-  const off = document.createElement('canvas');
-  off.width = img.naturalWidth;
-  off.height = img.naturalHeight;
-  const octx = off.getContext('2d');
-  octx.drawImage(img, 0, 0);
-  const imgData = octx.getImageData(0, 0, off.width, off.height);
+// Remove green chromakey and slice sprite into articulated limbs so they move independently
+function processFighterSprite(img) {
+  const w = img.naturalWidth;
+  const h = img.naturalHeight;
+  const full = document.createElement('canvas');
+  full.width = w;
+  full.height = h;
+  const fctx = full.getContext('2d');
+  fctx.drawImage(img, 0, 0);
+
+  const imgData = fctx.getImageData(0, 0, w, h);
   const d = imgData.data;
 
   for (let i = 0; i < d.length; i += 4) {
-    const r = d[i];
-    const g = d[i + 1];
-    const b = d[i + 2];
-
-    // Detect lime green background and anti-aliased edges
+    const r = d[i], g = d[i + 1], b = d[i + 2];
     const greenDominance = g - Math.max(r, b);
     if (g > 110 && greenDominance > 55) {
       d[i + 3] = 0;
     } else if (g > 90 && greenDominance > 25) {
-      // Soft edge feathering + green spill suppression
-      const alpha = Math.max(0, Math.min(255, 255 - (greenDominance - 25) * 8));
-      d[i + 3] = alpha;
+      d[i + 3] = Math.max(0, Math.min(255, 255 - (greenDominance - 25) * 8));
       d[i + 1] = Math.min(g, Math.max(r, b));
     }
   }
-  octx.putImageData(imgData, 0, 0);
-  return off;
+  fctx.putImageData(imgData, 0, 0);
+
+  // Helper to extract sub-region onto its own canvas
+  function sliceRegion(sx, sy, sw, sh) {
+    const c = document.createElement('canvas');
+    c.width = Math.round(sw);
+    c.height = Math.round(sh);
+    c.getContext('2d').drawImage(full, sx, sy, sw, sh, 0, 0, c.width, c.height);
+    return c;
+  }
+
+  // Slice into articulated body parts based on standard stance proportions
+  const upperBody = sliceRegion(0, 0, w, h * 0.54);              // Head + Torso + Guard
+  const leadArm   = sliceRegion(w * 0.50, h * 0.20, w * 0.36, h * 0.24); // Extended right fist/forearm for punches
+  const backLeg   = sliceRegion(w * 0.14, h * 0.48, w * 0.36, h * 0.52); // Left/back leg
+  const frontLeg  = sliceRegion(w * 0.46, h * 0.48, w * 0.42, h * 0.52); // Right/front leg (lifts for kicks)
+
+  return { full, parts: { upperBody, leadArm, backLeg, frontLeg } };
 }
 
-function loadFighterSprites() {
-  FIGHTERS.forEach((f) => {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => {
-      f.sprite = removeGreenScreen(img);
-    };
-    img.src = f.file;
-  });
-}
-loadFighterSprites();
+FIGHTERS.forEach((f) => {
+  const img = new Image();
+  img.crossOrigin = 'anonymous';
+  img.onload = () => {
+    const processed = processFighterSprite(img);
+    f.sprite = processed.full;
+    f.parts = processed.parts;
+  };
+  img.src = f.file;
+});
 
 // Game State
 let gameState = 'SELECT_P1';
+let isPaused = false;
 let cursorIdx = 0;
 let p1Index = 0;
 let p2Index = 1;
@@ -357,9 +379,21 @@ function setKey(action, isDown) {
   keys[action] = isDown;
 }
 
+function togglePause() {
+  if (!['FIGHT', 'INTRO'].includes(gameState)) return;
+  isPaused = !isPaused;
+  btnPause.textContent = isPaused ? 'ПРОДОЛЖИТЬ' : 'ПАУЗА';
+  if (!isPaused) lastSecondTime = performance.now();
+  SFX.select();
+}
+
 window.addEventListener('keydown', (e) => {
   initAudio();
   const c = e.code;
+  if (c === 'KeyP' || c === 'Escape') {
+    togglePause();
+    return;
+  }
   if (c === 'ArrowLeft' || c === 'KeyA') setKey('left', true);
   if (c === 'ArrowRight' || c === 'KeyD') setKey('right', true);
   if (c === 'ArrowUp' || c === 'KeyW') setKey('up', true);
@@ -402,6 +436,10 @@ document.querySelectorAll('.ctrl-btn').forEach(btn => {
 
 canvas.addEventListener('pointerdown', (e) => {
   initAudio();
+  if (isPaused) {
+    togglePause();
+    return;
+  }
   const rect = canvas.getBoundingClientRect();
   const mx = (e.clientX - rect.left) * (canvas.width / rect.width);
   const my = (e.clientY - rect.top) * (canvas.height / rect.height);
@@ -440,6 +478,9 @@ function confirmSelection() {
 }
 
 function resetToSelect() {
+  isPaused = false;
+  btnPause.textContent = 'ПАУЗА';
+  btnPause.style.display = 'none';
   gameState = 'SELECT_P1';
   cursorIdx = p1Index;
   mobileControls.classList.remove('active');
@@ -468,13 +509,16 @@ function startMatch() {
   p2Wins = 0;
   roundNum = 1;
   btnRoster.style.display = 'inline-block';
+  btnPause.style.display = 'inline-block';
   mobileControls.classList.add('active');
   startRound();
 }
 
 function startRound() {
-  p1 = createFighterInstance(FIGHTERS[p1Index], 230, 1, false);
-  p2 = createFighterInstance(FIGHTERS[p2Index], 670, -1, true);
+  isPaused = false;
+  btnPause.textContent = 'ПАУЗА';
+  p1 = createFighterInstance(FIGHTERS[p1Index], 240, 1, false);
+  p2 = createFighterInstance(FIGHTERS[p2Index], 660, -1, true);
   projectiles = [];
   particles = [];
   roundClock = 60;
@@ -486,7 +530,6 @@ function startRound() {
   SFX.fight();
 }
 
-// Draw Fighter Portrait (cropped from upper chest/head of full-body sprite)
 function drawPortrait(ctx, f, cx, cy, w, h, facing = 1) {
   ctx.save();
   ctx.translate(cx, cy);
@@ -501,7 +544,6 @@ function drawPortrait(ctx, f, cx, cy, w, h, facing = 1) {
     ctx.scale(facing, 1);
     const sw = f.sprite.width;
     const sh = f.sprite.height;
-    // Crop upper torso and head
     ctx.drawImage(
       f.sprite,
       sw * 0.22, sh * 0.05, sw * 0.56, sh * 0.42,
@@ -511,7 +553,7 @@ function drawPortrait(ctx, f, cx, cy, w, h, facing = 1) {
   ctx.restore();
 }
 
-// Draw Animated Full-Body Fighter Sprite
+// Articulated Multi-Part Fighter Renderer (No squashing!)
 function drawFighter(ctx, fighter) {
   const f = fighter.data;
   const x = Math.round(fighter.x);
@@ -530,89 +572,133 @@ function drawFighter(ctx, fighter) {
   ctx.ellipse(0, 2, 58, 13, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  // Dynamic pose transforms
-  let offsetX = 0;
-  let offsetY = 0;
-  let rot = 0;
-  let scaleX = dir;
-  let scaleY = 1;
-
-  if (fighter.state === 'IDLE') {
-    const breath = Math.sin(fighter.animFrame * 0.12);
-    scaleY = 1 + breath * 0.015;
-    scaleX = dir * (1 - breath * 0.01);
-  } else if (fighter.state === 'WALK') {
-    offsetY = -Math.abs(Math.sin(fighter.animFrame * 0.25)) * 7;
-    rot = dir * Math.sin(fighter.animFrame * 0.25) * 0.05;
-  } else if (fighter.state === 'CROUCH' || fighter.state === 'BLOCK') {
-    scaleY = 0.84;
-    scaleX = dir * 1.06;
-  } else if (fighter.state === 'PUNCH') {
-    offsetX = dir * 24;
-    rot = dir * 0.14;
-  } else if (fighter.state === 'KICK') {
-    offsetX = dir * 28;
-    offsetY = -12;
-    rot = -dir * 0.22;
-  } else if (fighter.state === 'SPECIAL') {
-    offsetX = dir * 14;
-    rot = dir * 0.08;
-  } else if (fighter.state === 'HURT') {
-    offsetX = -dir * 16;
-    rot = -dir * 0.18;
-  } else if (fighter.state === 'LOSE') {
-    rot = -dir * (Math.PI / 2);
-    offsetY = -28;
-  }
-
-  ctx.translate(offsetX, offsetY);
-  ctx.rotate(rot);
-  ctx.scale(scaleX, scaleY);
-
-  const spriteH = 265;
-  const spriteW = 198;
-
-  if (f.sprite) {
-    ctx.drawImage(f.sprite, -spriteW / 2, -spriteH + 12, spriteW, spriteH);
-  } else {
-    // Loading placeholder
+  if (!f.parts) {
     ctx.fillStyle = 'rgba(255,255,255,0.15)';
     ctx.fillRect(-35, -210, 70, 210);
+    ctx.restore();
+    return;
   }
 
-  // Action Visual Overlays (so attacks, blocks, and hits look super dynamic)
+  if (fighter.state === 'LOSE') {
+    ctx.rotate(-dir * (Math.PI / 2));
+    ctx.translate(28, 0);
+  }
+
+  ctx.scale(dir, 1);
+
+  const spriteW = 200;
+  const spriteH = 268;
+  const halfW = spriteW / 2;
+
+  // Joint animation angles & offsets
+  const breath = Math.sin(fighter.animFrame * 0.14) * 2.5;
+  const walkPhase = fighter.state === 'WALK' ? Math.sin(fighter.animFrame * 0.28) : 0;
+
+  let crouchY = (fighter.state === 'CROUCH' || fighter.state === 'BLOCK') ? 26 : 0;
+  let torsoRot = 0;
+  let backLegRot = walkPhase * 0.26;
+  let frontLegRot = -walkPhase * 0.26;
+  let frontLegLiftY = 0;
+  let punchExtendX = 0;
+  let punchRot = 0;
+
   if (fighter.state === 'PUNCH') {
-    const pGrad = ctx.createRadialGradient(78, -155, 2, 78, -155, 36);
+    torsoRot = 0.12;
+    punchExtendX = 42;
+    punchRot = -0.18;
+  } else if (fighter.state === 'KICK') {
+    torsoRot = -0.16;
+    frontLegRot = -1.35; // Leg swings high horizontally!
+    frontLegLiftY = -28;
+  } else if (fighter.state === 'SPECIAL') {
+    torsoRot = 0.10;
+    punchExtendX = 26;
+  } else if (fighter.state === 'HURT') {
+    torsoRot = -0.22;
+  } else if (fighter.state === 'JUMP') {
+    backLegRot = 0.22;
+    frontLegRot = -0.35;
+  }
+
+  // 1. BACK LEG (pivots at hip)
+  ctx.save();
+  ctx.translate(-halfW + spriteW * 0.34, -spriteH * 0.50 + crouchY * 0.5);
+  ctx.rotate(backLegRot);
+  ctx.drawImage(
+    f.parts.backLeg,
+    -spriteW * 0.20, 0,
+    spriteW * 0.36, spriteH * 0.52 - crouchY * 0.4
+  );
+  ctx.restore();
+
+  // 2. FRONT LEG (pivots at hip; kicks high on KICK)
+  ctx.save();
+  ctx.translate(-halfW + spriteW * 0.56, -spriteH * 0.50 + crouchY * 0.5 + frontLegLiftY);
+  ctx.rotate(frontLegRot);
+  ctx.drawImage(
+    f.parts.frontLeg,
+    -spriteW * 0.10, 0,
+    spriteW * 0.42, spriteH * 0.52 - crouchY * 0.4
+  );
+  ctx.restore();
+
+  // 3. UPPER BODY (Head + Torso + Guard)
+  ctx.save();
+  ctx.translate(0, -spriteH * 0.46 + crouchY + breath);
+  ctx.rotate(torsoRot);
+  ctx.drawImage(
+    f.parts.upperBody,
+    -halfW, -spriteH * 0.54,
+    spriteW, spriteH * 0.54
+  );
+
+  // 4. EXTENDED STRIKING FIST (on PUNCH or SPECIAL)
+  if (fighter.state === 'PUNCH' || fighter.state === 'SPECIAL') {
+    ctx.save();
+    ctx.translate(punchExtendX, -spriteH * 0.34);
+    ctx.rotate(punchRot);
+    ctx.drawImage(
+      f.parts.leadArm,
+      0, 0,
+      spriteW * 0.36, spriteH * 0.24
+    );
+    ctx.restore();
+  }
+  ctx.restore();
+
+  // Action Energy Overlays
+  if (fighter.state === 'PUNCH') {
+    const pGrad = ctx.createRadialGradient(88, -162, 2, 88, -162, 34);
     pGrad.addColorStop(0, '#ffffff');
     pGrad.addColorStop(0.4, f.projColor);
     pGrad.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = pGrad;
     ctx.beginPath();
-    ctx.arc(78, -155, 36, 0, Math.PI * 2);
+    ctx.arc(88, -162, 34, 0, Math.PI * 2);
     ctx.fill();
   } else if (fighter.state === 'KICK') {
     ctx.strokeStyle = f.projColor;
-    ctx.lineWidth = 6;
+    ctx.lineWidth = 5;
     ctx.beginPath();
-    ctx.arc(20, -105, 85, -0.7, 0.35);
+    ctx.arc(24, -125, 88, -0.55, 0.25);
     ctx.stroke();
   } else if (fighter.state === 'BLOCK') {
-    const bGrad = ctx.createLinearGradient(35, -210, 65, -40);
+    const bGrad = ctx.createLinearGradient(35, -200, 65, -35);
     bGrad.addColorStop(0, 'rgba(64, 196, 255, 0.1)');
     bGrad.addColorStop(0.5, 'rgba(64, 196, 255, 0.55)');
     bGrad.addColorStop(1, 'rgba(64, 196, 255, 0.1)');
     ctx.fillStyle = bGrad;
     ctx.beginPath();
-    ctx.ellipse(48, -125, 16, 85, 0, 0, Math.PI * 2);
+    ctx.ellipse(48, -118, 16, 80, 0, 0, Math.PI * 2);
     ctx.fill();
   } else if (fighter.state === 'SPECIAL') {
-    const sGrad = ctx.createRadialGradient(72, -150, 4, 72, -150, 42);
+    const sGrad = ctx.createRadialGradient(82, -155, 4, 82, -155, 40);
     sGrad.addColorStop(0, '#fff');
     sGrad.addColorStop(0.5, f.projColor);
     sGrad.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = sGrad;
     ctx.beginPath();
-    ctx.arc(72, -150, 42, 0, Math.PI * 2);
+    ctx.arc(82, -155, 40, 0, Math.PI * 2);
     ctx.fill();
   } else if (fighter.state === 'HURT') {
     ctx.fillStyle = 'rgba(255, 23, 68, 0.35)';
@@ -651,7 +737,7 @@ function updateAI(ai, target) {
       if (r < 0.38 && ai.specialCooldown <= 0) ai.aiAction = 'SPECIAL';
       else if (r < 0.85) ai.aiAction = 'APPROACH';
       else ai.aiAction = 'IDLE';
-    } else if (dist > 110) {
+    } else if (dist > 115) {
       if (r < 0.6) ai.aiAction = 'APPROACH';
       else if (r < 0.82 && ai.specialCooldown <= 0) ai.aiAction = 'SPECIAL';
       else ai.aiAction = 'RETREAT';
@@ -711,8 +797,8 @@ function updateFighter(fighter, opponent, input) {
       fighter.specialCooldown = 85;
       SFX.special();
       projectiles.push({
-        x: fighter.x + fighter.facing * 75,
-        y: fighter.y - 145,
+        x: fighter.x + fighter.facing * 80,
+        y: fighter.y - 150,
         vx: fighter.facing * 10.5,
         color: fighter.data.projColor,
         owner: fighter
@@ -749,7 +835,7 @@ function updateFighter(fighter, opponent, input) {
     const activeFrame = fighter.state === 'PUNCH' ? (fighter.stateTime <= 11 && fighter.stateTime >= 6)
                                                    : (fighter.stateTime <= 13 && fighter.stateTime >= 7);
     if (activeFrame) {
-      const reach = fighter.state === 'PUNCH' ? 112 : 128;
+      const reach = fighter.state === 'PUNCH' ? 118 : 134;
       const dx = (opponent.x - fighter.x) * fighter.facing;
       const dy = Math.abs(opponent.y - fighter.y);
 
@@ -771,6 +857,23 @@ function updateFighter(fighter, opponent, input) {
   }
 
   fighter.x = Math.max(75, Math.min(canvas.width - 75, fighter.x));
+}
+
+// Prevent fighters from overlapping into one body
+function resolveBodyCollision(a, b) {
+  if (Math.abs(a.y - b.y) < 90) {
+    const minDist = 68;
+    const dx = b.x - a.x;
+    const absDx = Math.abs(dx);
+    if (absDx < minDist) {
+      const push = (minDist - absDx) / 2;
+      const sign = dx >= 0 ? 1 : -1;
+      a.x -= sign * push;
+      b.x += sign * push;
+      a.x = Math.max(75, Math.min(canvas.width - 75, a.x));
+      b.x = Math.max(75, Math.min(canvas.width - 75, b.x));
+    }
+  }
 }
 
 function applyDamage(target, amount, knockDir) {
@@ -822,6 +925,11 @@ function finishRound() {
 }
 
 function update(now) {
+  if (isPaused) {
+    for (let k in justPressed) justPressed[k] = false;
+    return;
+  }
+
   if (gameState === 'SELECT_P1' || gameState === 'SELECT_P2') {
     if (justPressed.left) { cursorIdx = (cursorIdx - 1 + FIGHTERS.length) % FIGHTERS.length; SFX.select(); }
     if (justPressed.right) { cursorIdx = (cursorIdx + 1) % FIGHTERS.length; SFX.select(); }
@@ -840,6 +948,7 @@ function update(now) {
     const aiInput = updateAI(p2, p1);
     updateFighter(p1, p2, keys);
     updateFighter(p2, p1, aiInput);
+    resolveBodyCollision(p1, p2);
 
     for (let i = projectiles.length - 1; i >= 0; i--) {
       const pr = projectiles[i];
@@ -956,7 +1065,6 @@ function drawSelectScreen() {
     ctx.roundRect(cx, cardY, cardW, cardH, 10);
     ctx.fill();
 
-    // Full-body preview inside card
     if (f.sprite) {
       ctx.drawImage(f.sprite, cx + 15, cardY + 8, 110, 148);
     }
@@ -1012,19 +1120,19 @@ function drawSelectScreen() {
   ctx.roundRect(65, 405, canvas.width - 130, 52, 8);
   ctx.fill();
   ctx.fillStyle = '#ffe082';
-  ctx.font = '14px Segoe UI, sans-serif';
-  ctx.fillText('УПРАВЛЕНИЕ: A / D — Ходьба  |  W — Прыжок  |  Shift — Блок  |  J — Рука  |  K — Нога  |  L — Спецприём', canvas.width / 2, 436);
+  ctx.font = '13px Segoe UI, sans-serif';
+  ctx.fillText('ПК: A/D — Ходьба | W — Прыжок | Shift — Блок | J — Рука | K — Нога | L — Спецприём | P — Пауза', canvas.width / 2, 436);
 }
 
 function drawFightHUD() {
-  drawPortrait(ctx, p1.data, 48, 46, 52, 52, 1);
-  drawPortrait(ctx, p2.data, canvas.width - 48, 46, 52, 52, -1);
+  drawPortrait(ctx, p1.data, 48, 52, 52, 52, 1);
+  drawPortrait(ctx, p2.data, canvas.width - 48, 52, 52, 52, -1);
 
   const barW = 330;
-  const barH = 24;
+  const barH = 22;
   const p1X = 88;
   const p2X = canvas.width - 88 - barW;
-  const barY = 26;
+  const barY = 34;
 
   // P1 Health
   ctx.fillStyle = '#4a0007';
@@ -1048,36 +1156,36 @@ function drawFightHUD() {
   ctx.strokeRect(p2X, barY, barW, barH);
 
   // Names
-  ctx.font = 'bold 15px Segoe UI, sans-serif';
+  ctx.font = 'bold 14px Segoe UI, sans-serif';
   ctx.fillStyle = '#fff';
   ctx.textAlign = 'left';
-  ctx.fillText(p1.data.name, p1X + 8, barY + 17);
+  ctx.fillText(p1.data.name, p1X + 8, barY + 16);
   ctx.textAlign = 'right';
-  ctx.fillText(p2.data.name, p2X + barW - 8, barY + 17);
+  ctx.fillText(p2.data.name, p2X + barW - 8, barY + 16);
 
   // Win Medallions
   for (let i = 0; i < 2; i++) {
     ctx.fillStyle = i < p1Wins ? '#ffd700' : '#333';
     ctx.beginPath();
-    ctx.arc(p1X + 14 + i * 22, barY + 38, 7, 0, Math.PI * 2);
+    ctx.arc(p1X + 14 + i * 22, barY + 34, 6, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.fillStyle = i < p2Wins ? '#ffd700' : '#333';
     ctx.beginPath();
-    ctx.arc(p2X + barW - 14 - i * 22, barY + 38, 7, 0, Math.PI * 2);
+    ctx.arc(p2X + barW - 14 - i * 22, barY + 34, 6, 0, Math.PI * 2);
     ctx.fill();
   }
 
   // Clock
   ctx.textAlign = 'center';
   ctx.fillStyle = roundClock <= 10 ? '#ff1744' : '#ffd54f';
-  ctx.font = 'bold 34px Segoe UI, sans-serif';
-  ctx.fillText(String(roundClock).padStart(2, '0'), canvas.width / 2, 50);
+  ctx.font = 'bold 32px Segoe UI, sans-serif';
+  ctx.fillText(String(roundClock).padStart(2, '0'), canvas.width / 2, 56);
 }
 
 function render() {
   ctx.save();
-  if (shakeTimer > 0) {
+  if (shakeTimer > 0 && !isPaused) {
     ctx.translate((Math.random() - 0.5) * 10, (Math.random() - 0.5) * 10);
   }
 
@@ -1108,7 +1216,7 @@ function render() {
 
     drawFightHUD();
 
-    if (bannerText) {
+    if (bannerText && !isPaused) {
       ctx.textAlign = 'center';
       ctx.fillStyle = 'rgba(0,0,0,0.6)';
       ctx.fillRect(0, 185, canvas.width, 105);
@@ -1124,6 +1232,20 @@ function render() {
         ctx.font = '600 17px Segoe UI, sans-serif';
         ctx.fillText(bannerSub, canvas.width / 2, 274);
       }
+    }
+
+    if (isPaused) {
+      ctx.fillStyle = 'rgba(0, 0, 0, 0.72)';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#ffd54f';
+      ctx.font = 'bold 46px Segoe UI, sans-serif';
+      ctx.fillText('ПАУЗА', canvas.width / 2, 240);
+
+      ctx.fillStyle = '#e0e0e0';
+      ctx.font = '16px Segoe UI, sans-serif';
+      ctx.fillText('Нажмите на экран или кнопку «ПРОДОЛЖИТЬ»', canvas.width / 2, 278);
     }
   }
 
